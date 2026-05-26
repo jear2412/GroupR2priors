@@ -22,7 +22,7 @@ German Research Foundation) via the Collaborative Research Center 391 (Spatio-Te
 Statistics for the Transition of Energy and Transport) – 520388526. Javier Enrique Aguilar
 further acknowledges travel support from the European Union’s Horizon 2020 research and
 innovation programme under grant agreement No 951847. Javier Aguilar also acknowledges
-the support of F.c. and F.L for their contribution to the elaboration of this manuscript. David
+the support of F.L for their contribution to the elaboration of this manuscript. David
 Kohns acknowledges the computational resources provided by the Aalto Science-IT project,
 and the support of the Research Council of Finland Flagship programme: Finnish Center for
 Artificial Intelligence, Research Council of Finland project (340721), and the Finnish Foundation
