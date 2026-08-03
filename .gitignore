@@ -3,3 +3,22 @@
 .RData
 .Ruserdata
 .pdf
+
+# Simulation pipeline artefacts (all regenerable by sim/Snakefile)
+.snakemake/
+sim/data/
+sim/results/
+sim/summaries/
+sim/models/
+sim/env/
+results/
+stan/compiled/
+snakemake_slurm-*.out
+snakemake_slurm-*.err
+
+# LaTeX build artefacts for notes/
+notes/*.aux
+notes/*.log
+notes/*.out
+notes/*.toc
+notes/*.pdf

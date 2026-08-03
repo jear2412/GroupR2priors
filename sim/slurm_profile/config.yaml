@@ -1,0 +1,56 @@
+# Snakemake SLURM profile.
+#
+# set-threads / set-resources are keyed by RULE name; group-components by GROUP
+# name. The Snakefile names every group after its rule, so the two line up.
+
+executor: slurm
+jobs: 500
+
+default-resources:
+  slurm_partition: batch
+
+set-threads:
+  compile_model: 1
+  generate_data: 1
+  fit_model: 4 # keep in sync with mcmc.nchains
+  collect_legacy: 1
+  write_sidecars: 1
+  process_results: 1
+  plot_results: 1
+  plot_contrast_set: 1
+
+set-resources:
+  compile_model:
+    mem: 10000MB
+    runtime: 15m
+  # A single job for every (condition, rep), so this has to cover the whole loop.
+  generate_data:
+    mem: 8000MB
+    runtime: 4h
+  fit_model:
+    mem: 8GB
+    runtime: 24h
+  collect_legacy:
+    mem: 16000MB
+    runtime: 15m
+  write_sidecars:
+    mem: 4000MB
+    runtime: 5m
+  process_results:
+    mem: 16000MB
+    runtime: 30m
+  plot_results:
+    mem: 16000MB
+    runtime: 30m
+  plot_contrast_set:
+    mem: 16000MB
+    runtime: 30m
+
+# How many jobs of a group are bundled into a single SLURM submission. This is
+# the second batching lever: config.yaml's batch_size controls how many reps one
+# fit job covers, group-components controls how many such jobs share a
+# submission.
+group-components:
+  compile_model: 5
+  fit_model: 3
+  collect_legacy: 50
