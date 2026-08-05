@@ -38,6 +38,10 @@ run_fit <- function(mod, dat, params){
       seed = params$seed,
       refresh = 500,
       chains = params$nchains,
+      # cmdstanr defaults this to getOption("mc.cores", 1), i.e. chains run
+      # sequentially. The pipeline sets it from Snakemake's `threads`; callers
+      # that leave it unset (cond_sim()) keep the old one-at-a-time behaviour.
+      parallel_chains = if (is.null(params$parallel_chains)) 1L else as.integer(params$parallel_chains),
       iter_warmup = params$iter_warmup,
       iter_sampling = params$iter_sample,
       adapt_delta = params$adapt_delta 
@@ -79,10 +83,11 @@ fit_model <- function(model_path, params, additional_params = list()) {
   
   
   # Read the model 
+  # No cpp_options: `stan_threads = FALSE` still defines STAN_THREADS for
+  # CmdStan's makefile and forces a main_threads.o build. See sim/R/compile_model.R.
   mod <- cmdstan_model(stan_file = file_model,
                        #exe_file = file_compiled,
-                       cpp_options = list(stan_threads = FALSE), 
-                       dir = "stan/compiled", 
+                       dir = "stan/compiled",
                        force_recompile = FALSE)
   
   

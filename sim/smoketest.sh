@@ -11,6 +11,11 @@ set -euo pipefail
 # to the repository root, so Snakemake must run from there.
 cd "$(dirname "$0")/.."
 
+# The conda R is self-contained. A personal R_LIBS_USER (commonly exported from
+# ~/.bashrc) puts packages built against the module R toolchain ahead of it, and
+# they fail to dyn.load here -- e.g. Matrix.so: undefined symbol libintl_dgettext.
+unset R_LIBS_USER R_LIBS
+
 # Both must point at the same file: --configfile drives the DAG, $SIM_CONFIG is
 # what the R scripts read (see sim/R/helpers.R).
 export SIM_CONFIG="sim/config_smoketest.yaml"

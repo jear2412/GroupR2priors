@@ -8,6 +8,19 @@
 configfile: "sim/config.yaml"
 
 import math
+import os
+
+# Every rule runs its R script through the conda R in sim/env, which is
+# self-contained. A personal R_LIBS_USER (commonly exported from ~/.bashrc) puts
+# packages built against the module R toolchain ahead of that library, and they
+# fail to dyn.load -- e.g.
+#     Matrix.so: undefined symbol: libintl_dgettext
+# which kills the R script at its `library(Matrix)` line, before any of the
+# workflow's own code runs. The driver scripts unset these, but a bare
+# `snakemake -s sim/Snakefile ...` typed by hand does not, so do it here too:
+# every rule inherits this process's environment.
+os.environ.pop("R_LIBS_USER", None)
+os.environ.pop("R_LIBS", None)
 
 
 def by_id(items, item_id):

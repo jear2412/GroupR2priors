@@ -11,9 +11,10 @@ compile_and_save <- function(file_name, save_name) {
   }
   
   # Compile and save the model
+  # No cpp_options: `stan_threads = FALSE` still defines STAN_THREADS for
+  # CmdStan's makefile and forces a main_threads.o build. See sim/R/compile_model.R.
   mod <- cmdstan_model(stan_file = file,
-                       cpp_options = list(stan_threads = FALSE), 
-                       dir = "stan/compiled", 
+                       dir = "stan/compiled",
                        force_recompile = FALSE)
   
   #saveRDS(mod, file.path("stan/compiled", save_name))

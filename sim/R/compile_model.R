@@ -15,9 +15,12 @@ output_file <- snakemake@output[["stamp"]]
 
 dir.create("stan/compiled", recursive = TRUE, showWarnings = FALSE)
 
+# No cpp_options: CmdStan's makefile tests `ifdef STAN_THREADS`, so passing
+# stan_threads = FALSE still *defines* it and switches the build to
+# src/cmdstan/main_threads.o, which the shared read-only CmdStan install does
+# not ship. Omitting it leaves STAN_THREADS undefined and reuses main.o.
 model <- cmdstan_model(
   stan_file = stan_file,
-  cpp_options = list(stan_threads = FALSE),
   dir = "stan/compiled",
   force_recompile = FALSE
 )

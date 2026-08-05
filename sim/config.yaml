@@ -499,6 +499,60 @@ models:
     stan_model: "gigg"
     extra_params: {flag_ag: true, flag_bg: true}
 
+  # --- GIGGs calibrated to the R2-0.1 / R2-0.5 / R2-1.0 priors ---------------
+  # (a_g, b_g) chosen so that the R2 implied by the GIGG hierarchy is as close as
+  # possible, in 1D Wasserstein distance, to the Beta(G * aG, 0.5) prior that the
+  # matching R2-* model puts on R2 directly. Produced by
+  # scripts/sim_group/calibrate_gigg_r2.R; each pairs with its GRR2 counterpart
+  # in the `comparators` contrast set below. Matched this way, R2-* - GIGG-*
+  # compares two priors that agree on the implied R2 and differ only in how the
+  # variance is decomposed across groups and coefficients.
+  #
+  # The shapes hold only for the design they were calibrated at -- both the
+  # target (a1 = G * aG) and the GIGG's implied R2 move with the number of
+  # groups -- so each model lists one pair per G and `resolve_extra_params()`
+  # picks by the condition's Gs: G = 10 for the p = 100 block (ids 1-10), G = 50
+  # for the p = 500 block (ids 11-20). Adding a condition with a new Gs means
+  # calibrating it first (`--G=<Gs>`), otherwise the run stops with an error
+  # naming the missing design.
+  #
+  # Two caveats on the numbers themselves:
+  #  * At G = 10, a_g = 0.5 for the two larger targets is the calibration's
+  #    upper bound binding (a_g <= 0.5 keeps the pole at zero), not an interior
+  #    optimum, and b_g = 10 for GIGG-0.1 is likewise its upper bound. Those
+  #    fits are over-dispersed relative to the target in the lower tail.
+  #  * At G = 50 nothing is on a bound, but the R2-0.5 and R2-1.0 targets are
+  #    themselves near-degenerate (Beta(50, 0.5) has mean 0.99), and the fitted
+  #    GIGGs match them by being more concentrated at 1 still. Their small W1
+  #    reflects both priors sitting on the boundary, not agreement in shape.
+  - id: "gigg01"
+    label: "GIGG-0.1 (calibrated to R2-0.1)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.363, bg: 10}
+        50: {ag: 0.488, bg: 3.826}
+  - id: "gigg05"
+    label: "GIGG-0.5 (calibrated to R2-0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.5, bg: 1.394}
+        50: {ag: 0.051, bg: 0.393}
+  - id: "gigg10"
+    label: "GIGG-1.0 (calibrated to R2-1.0)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.5, bg: 0.714}
+        50: {ag: 0.029, bg: 0.201}
+
   # Beta primes matched to giggnh and giggnn. `derived:` resolves the 1/n shapes
   # per condition, the way GIGG's flag_ag/flag_bg do inside the engine; without
   # it these could not be written down, since n varies by condition.
@@ -592,11 +646,15 @@ contrasts:
 # dropped, and each panel is annotated with its failed-fit and divergence counts.
 # See sim/R/plot_contrast_set.R.
 #
-# The six contrasts below sit side by side in every panel, in this order: first
-# each GIGG against the beta prime it is matched to, then each against R2-0.5
-# (grouped). _nh is a_g = 1/n, _nn is a_g = b_g = 1/n; every GIGG/BP pair shares
-# those shapes, so the first three isolate the group stage. Full hyperparameter
-# values are in the model labels, which the ROC legend uses.
+# The six contrasts below sit side by side in every panel, in two blocks of
+# three. The first block puts each GIGG against the beta prime it is matched to
+# (_nh is a_g = 1/n, _nn is a_g = b_g = 1/n; every GIGG/BP pair shares those
+# shapes), which isolates the group stage. The second block puts each grouped
+# R2-* model against the GIGG calibrated to that same implied R2 prior, so the
+# aG setting is held fixed down each pair and only the variance decomposition
+# differs. The fixed shapes are in the model labels, which the ROC legend uses;
+# the calibrated GIGGs cannot carry theirs there, since they differ by block --
+# those are in the `by_G:` maps above.
 # ---------------------------------------------------------------------------
 contrast_sets:
   comparators:
@@ -605,6 +663,6 @@ contrast_sets:
       - {label: "GIGG - BP", plus: "gigg", minus: "BP"}
       - {label: "GIGG_nn - BP_nn", plus: "giggnn", minus: "betaprime_nn"}
       - {label: "GIGG_nh - BP_nh", plus: "giggnh", minus: "betaprime_nh"}
-      - {label: "GRR2 - GIGG", plus: "D2new4g", minus: "gigg"}
-      - {label: "GRR2 - GIGG_nh", plus: "D2new4g", minus: "giggnh"}
-      - {label: "GRR2 - GIGG_nn", plus: "D2new4g", minus: "giggnn"}
+      - {label: "R2-0.1 - GIGG-0.1", plus: "D2new3g", minus: "gigg01"}
+      - {label: "R2-0.5 - GIGG-0.5", plus: "D2new4g", minus: "gigg05"}
+      - {label: "R2-1.0 - GIGG-1.0", plus: "D2new5g", minus: "gigg10"}

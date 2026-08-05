@@ -49,6 +49,18 @@ sim_cond_from_spec <- function(spec) {
 # get_betaprime_fit_params() takes a and b as fixed numbers, so it happens here:
 #
 #   derived: {a_from_n: true, b: 0.5}   ->  a = 1/n, b = 0.5
+#
+# GIGG takes one as well, for a third reason. The GIGGs calibrated to the R2-*
+# priors have shapes that only hold for the design they were calibrated at: the
+# R2 the GIGG hierarchy implies depends on G and p_g, and so does the target
+# Beta(G * aG, a2). So they are listed per number of groups and picked by the
+# condition's Gs:
+#
+#   derived: {by_G: {10: {ag: 0.363, bg: 10}, 50: {ag: 0.488, bg: 3.826}}}
+#
+# This keeps one model id per calibration target (gigg01 is "the GIGG matched to
+# R2-0.1" in both blocks), which is what `contrast_sets:` needs -- a contrast
+# list is shared by every (n, p) block, so the pairing cannot be varied there.
 resolve_extra_params <- function(spec, sim_cond = NULL) {
   extra <- spec$extra_params %||% list()
   derived <- spec$derived
@@ -74,6 +86,34 @@ resolve_extra_params <- function(spec, sim_cond = NULL) {
     }
     extra$a <- shape(derived$a_from_n, derived$a, "a")
     extra$b <- shape(derived$b_from_n, derived$b, "b")
+    return(extra)
+  }
+
+  if (identical(spec$mcmc_name, "gigg")) {
+    by_G <- derived$by_G
+    if (is.null(by_G)) {
+      stop("GIGG model '", spec$id, "' has a `derived:` block but no `by_G:` ",
+           "map of calibrated shapes.", call. = FALSE)
+    }
+    G_key <- as.character(as.numeric(sim_cond$Gs))
+    pair <- by_G[[G_key]]
+    if (is.null(pair)) {
+      stop("GIGG model '", spec$id, "' has no calibrated shapes for G = ", G_key,
+           ". Its `by_G:` block covers G = ", paste(names(by_G), collapse = ", "),
+           "; calibrate the missing design with ",
+           "scripts/sim_group/calibrate_gigg_r2.R --G=", G_key, ".", call. = FALSE)
+    }
+    if (is.null(pair$ag) || is.null(pair$bg)) {
+      stop("GIGG model '", spec$id, "' needs both `ag:` and `bg:` under ",
+           "`by_G: {", G_key, ": ...}`.", call. = FALSE)
+    }
+    # The engine reads flag_ag/flag_bg unconditionally (get_gigg_fit_params()),
+    # so they have to be present even though a calibrated GIGG never uses the
+    # 1/n defaults they select.
+    extra$flag_ag <- FALSE
+    extra$flag_bg <- FALSE
+    extra$ag <- as.numeric(pair$ag)
+    extra$bg <- as.numeric(pair$bg)
     return(extra)
   }
 

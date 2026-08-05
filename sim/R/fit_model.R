@@ -50,6 +50,9 @@ fits_params <- get_sim_fit_params_data(
 
 fit_options <- list(
   nchains = as.integer(sampling$nchains),
+  # One CmdStan process per chain, capped by the CPUs the rule asked for
+  # (resources.fit_threads, kept in sync with mcmc.nchains).
+  parallel_chains = min(as.integer(sampling$nchains), as.integer(snakemake@threads)),
   iter_warmup = as.integer(sampling$iter_warmup),
   iter_sample = as.integer(sampling$iter_sample),
   adapt_delta = as.numeric(sampling$adapt_delta),

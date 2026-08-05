@@ -244,16 +244,58 @@ contrast_sets:
 `plus:`/`minus:` fix the direction, **ΔQ = Q(plus) − Q(minus)** (`grouped:`/
 `nongrouped:` are accepted as synonyms). The configured set, `comparators`,
 compares three GIGG parameterisations against the beta prime each one is matched
-to, and then against `R2-0.5 (grouped)` — six violins side by side per panel:
+to, and then each grouped `R2-*` model against the GIGG calibrated to that same
+implied R² prior — six violins side by side per panel:
 
 | Contrast | ΔQ | Shapes |
 | --- | --- | --- |
 | `GIGG - BP` | GIGG − beta prime | a = b = 0.5 |
 | `GIGG_nn - BP_nn` | GIGG − beta prime | a = b = 1/n |
 | `GIGG_nh - BP_nh` | GIGG − beta prime | a = 1/n, b = 0.5 |
-| `GRR2 - GIGG` | R2-0.5 (grouped) − GIGG (a_g = b_g = 0.5) | |
-| `GRR2 - GIGG_nh` | R2-0.5 (grouped) − GIGG (a_g = 1/n) | |
-| `GRR2 - GIGG_nn` | R2-0.5 (grouped) − GIGG (a_g = b_g = 1/n) | |
+| `R2-0.1 - GIGG-0.1` | R2-0.1 (grouped) − GIGG-0.1 | calibrated, per block |
+| `R2-0.5 - GIGG-0.5` | R2-0.5 (grouped) − GIGG-0.5 | calibrated, per block |
+| `R2-1.0 - GIGG-1.0` | R2-1.0 (grouped) − GIGG-1.0 | calibrated, per block |
+
+**Each calibrated GIGG is matched to its `R2-*` model on purpose.** `gigg01`,
+`gigg05` and `gigg10` carry the `(a_g, b_g)` whose *implied* R² prior is closest
+in 1D Wasserstein distance to the `Beta(G · aG, 0.5)` that the paired `R2-*`
+model puts on R² directly, so the aG setting is held fixed down each pair and
+only the variance decomposition differs. The values come from
+[`scripts/sim_group/calibrate_gigg_r2.R`](../scripts/sim_group/calibrate_gigg_r2.R),
+which prints the fits and writes an overlaid target-vs-GIGG figure plus a CSV of
+the table.
+
+Both the target and the GIGG's implied R² depend on the number of groups, so the
+shapes are calibrated **per block** and resolved from the condition's `Gs`:
+
+| Model | G = 10 (p = 100) | G = 50 (p = 500) |
+| --- | --- | --- |
+| `gigg01` | a_g = 0.363, b_g = 10 | a_g = 0.488, b_g = 3.826 |
+| `gigg05` | a_g = 0.5, b_g = 1.394 | a_g = 0.051, b_g = 0.393 |
+| `gigg10` | a_g = 0.5, b_g = 0.714 | a_g = 0.029, b_g = 0.201 |
+
+```yaml
+  - id: "gigg01"
+    mcmc_name: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.363, bg: 10}
+        50: {ag: 0.488, bg: 3.826}
+```
+
+One model id per calibration target, rather than separate ids per block, because
+a contrast set's `contrasts:` list is shared by every (n, p) block — the pairing
+cannot be varied there. Adding a condition with a new `Gs` therefore means
+calibrating that design first (`--G=<Gs>`); `resolve_extra_params()` stops with
+an error naming the missing one instead of silently reusing another block's
+shapes.
+
+Two caveats on the numbers. At G = 10 the two larger targets sit **on** the
+`a_g ≤ 0.5` bound (the constraint that keeps the pole at zero), and those fits
+are over-dispersed relative to the target in the lower tail. At G = 50 nothing is
+on a bound, but `Beta(50, 0.5)` is itself near-degenerate (mean 0.99) and the
+fitted GIGG matches it by concentrating at 1 harder still — the small W₁ there
+reflects both priors sitting on the boundary, not agreement in shape.
 
 **Each beta prime is matched to its GIGG on purpose.** GIGG's two stages multiply
 to `gamma_g · lambda_gj ~ BetaPrime(a_g, b_g)`
