@@ -1,0 +1,668 @@
+# Group-R2 simulation pipeline -- main configuration.
+#
+# This reproduces the simulation study of Section 3 of
+#   Aguilar, Kohns, Vehtari & Buerkner, "R2 priors for Grouped Variance
+#   Decomposition in High-dimensional Regression".
+#
+# NOTE: every path is relative to the REPOSITORY ROOT, because Snakemake is
+# invoked from there (the simulation engine hardcodes "stan/models",
+# "stan/compiled" and "results/group_r2"). See sim/README.md.
+
+paths:
+  datasets: "sim/data/"
+  results: "sim/results/"
+  summaries: "sim/summaries/"
+  compiled: "sim/models/"
+  stan: "stan/models/"
+  legacy: "results/group_r2/"
+  figures: "results/group_r2/plots/"
+
+# Base seed. Data for (condition c, rep r) uses seed + 1000*c + r; the sampler
+# uses seed + 100000*c + 1000*r. Both are reproducible cell by cell, so a single
+# (condition, model, rep) can be re-run in isolation.
+seed: 343
+
+sim_reps: 100
+
+# Reps per fit job. A fit job handles ONE model and loops over the reps in its
+# batch, so the cluster gets fewer, longer jobs while outputs stay per-model
+# (adding a model later never re-runs the existing ones).
+# batch_size == sim_reps  =>  exactly one job per (condition, model).
+batch_size: 100
+
+resources:
+  fit_threads: 4
+
+# Passed to cmdstanr's $sample() via the engine's run_fit().
+mcmc:
+  nchains: 4
+  iter_warmup: 1000
+  iter_sample: 1000
+  adapt_delta: 0.99
+  prior_only: 0
+
+# Summary quantities of interest, handed to fit_summary(). The probsoi grid must
+# keep the symmetric pairs (0.01/0.99, 0.025/0.975, ...): the ROC curves of
+# Figures 12 and 16 sweep the credible interval across exactly those pairs.
+smqoi:
+  voi: null
+  moi: ["mean", "median", "sd", "mad", "min", "max",
+        "rhat", "rhat_basic", "ess_basic", "ess_bulk", "ess_tail"]
+  probsoi: [0.01, 0.025, 0.05, 0.1, 0.15, 0.20, 0.25, 0.33, 0.35, 0.40, 0.5,
+            0.6, 0.65, 0.67, 0.75, 0.8, 0.85, 0.9, 0.95, 0.975, 0.99]
+
+# ---------------------------------------------------------------------------
+# Simulation conditions (Section 3.2.1)
+#
+# n = 200, p in {100, 500}, groups of pg = 10 so G = p/10, within-group
+# correlation rho_in = 0.8, between-group rho_out = 0.2, and R2 in {0.25, 0.8}.
+# Five coefficient scenarios: concentrated (con), distributed (dist), their
+# random counterparts (rcon, rdist) and random coefficients (rcoef).
+# 2 x 5 x 2 = 20 conditions. ids 1-10 are the p = 100 block (Figures 6-9),
+# ids 11-20 the p = 500 block (Figures 10, 13-15).
+#
+# Comment entries out to subset the study (rather than deleting them), so that
+# ids stay stable.
+#
+# The sample-size key MUST stay quoted as "n": R's yaml package follows YAML 1.1
+# and parses a bare `n` key as the boolean false. (PyYAML does not, so an
+# unquoted key breaks the R side only, and silently.)
+# ---------------------------------------------------------------------------
+simulations:
+  - id: 1
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "con"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 2
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "con"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 3
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "dist"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 4
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "dist"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 5
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcoef"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 6
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcoef"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 7
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 8
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 9
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rdist"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 10
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 100
+    Gs: 10
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rdist"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 11
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "con"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 12
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "con"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 13
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "dist"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 14
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "dist"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 15
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcoef"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 16
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcoef"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 17
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 18
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 19
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rdist"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 20
+    dgp: "boss0"
+    "n": 200
+    ntest: 500
+    p: 500
+    Gs: 50
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rdist"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+
+# ---------------------------------------------------------------------------
+# Models (Section 3.2.2)
+#
+# Six prior configurations, each in a grouped and a nongrouped version; the two
+# differ only in whether the variance decomposition has the group stage.
+#
+# `id` is the output-directory wildcard, `mcmc_name` selects
+# get_<mcmc_name>_fit_params()/<mcmc_name>_fit_params(), `fit` selects
+# <fit>fit() in scripts/aux_functions/stan_fits.R, and `stan_model` names the
+# .stan file under stan/models/ (compile stamps are keyed on it, since several
+# model ids share one Stan file).
+#
+# A `derived:` block means the R2 prior follows the paper's automatic rule
+# a1 = G * aG with a2 fixed, so (mu_R2, nu_R2) depend on the number of groups
+# and are resolved per condition (see resolve_extra_params() in sim/R/helpers.R).
+# It also sets the Dirichlet concentrations: api = aG for the nongrouped model
+# and (api_groups, api_coefs) = (aG, cg) for its grouped counterpart.
+# Models with fully fixed hyperparameters use `extra_params:` instead.
+# ---------------------------------------------------------------------------
+models:
+  # --- R2-c / R2-d: shared nongrouped baseline, (mu_R2, nu_R2) = (1/3, 3) -----
+  - id: "D2new"
+    label: "R2-c / R2-d (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    extra_params:
+      R2_mean: 0.3333333333333333
+      R2_prec: 3
+      gen_R2_alpha_function: "R2_alpha_api"
+      api: 0.5
+  - id: "D2new1g"
+    label: "R2-c (grouped, aG = 1, cg = 0.5)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    extra_params:
+      R2_mean: 0.3333333333333333
+      R2_prec: 3
+      gen_R2_alpha_function: "R2_alpha_api"
+      api_groups: 1
+      api_coefs: 0.5
+  - id: "D2new2g"
+    label: "R2-d (grouped, aG = 0.5, cg = 1)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    extra_params:
+      R2_mean: 0.3333333333333333
+      R2_prec: 3
+      gen_R2_alpha_function: "R2_alpha_api"
+      api_groups: 0.5
+      api_coefs: 1
+
+  # --- R2-0.1 / R2-0.5 / R2-1.0: a1 = G * aG, a2 = 0.5, cg = 0.5 -------------
+  - id: "D2new3"
+    label: "R2-0.1 (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    derived: {aG: 0.1, cg: 0.5, a2: 0.5}
+  - id: "D2new3g"
+    label: "R2-0.1 (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    derived: {aG: 0.1, cg: 0.5, a2: 0.5}
+  - id: "D2new4"
+    label: "R2-0.5 (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    derived: {aG: 0.5, cg: 0.5, a2: 0.5}
+  - id: "D2new4g"
+    label: "R2-0.5 (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    derived: {aG: 0.5, cg: 0.5, a2: 0.5}
+  - id: "D2new5"
+    label: "R2-1.0 (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    derived: {aG: 1.0, cg: 0.5, a2: 0.5}
+  - id: "D2new5g"
+    label: "R2-1.0 (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    derived: {aG: 1.0, cg: 0.5, a2: 0.5}
+
+  # --- R2-u: uniform R2 prior and uniform simplex partitions -----------------
+  - id: "D2unif"
+    label: "R2-u (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    extra_params:
+      R2_mean: 0.5
+      R2_prec: 2
+      gen_R2_alpha_function: "R2_alpha_api"
+      api: 1
+  - id: "D2unifg"
+    label: "R2-u (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    extra_params:
+      R2_mean: 0.5
+      R2_prec: 2
+      gen_R2_alpha_function: "R2_alpha_api"
+      api_groups: 1
+      api_coefs: 1
+
+  # --- Comparators for the `comparators` contrast set -------------------------
+  # Not part of the paper's Section 3 figures (Section 2.2 explains why GIGG is
+  # not compared there). BP and gigg have fully fixed hyperparameters; giggnh and
+  # giggnn set the GIGG group shapes from the sample size (a_g = 1/n, and
+  # additionally b_g = 1/n), which is where its sampling gets hardest.
+  # (a, b) deliberately matches gigg's (ag, bg): GIGG's group and local stages
+  # multiply to gamma_g * lambda_gj ~ BetaPrime(ag, bg), which is exactly the
+  # beta prime's coefficient scale. Matched this way, GIGG - BP isolates the
+  # group stage instead of confounding it with a different marginal prior.
+  - id: "BP"
+    label: "Beta prime (a = b = 0.5)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    extra_params: {a: 0.5, b: 0.5}
+  - id: "gigg"
+    label: "GIGG (a_g = b_g = 0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: false, flag_bg: false, ag: 0.5, bg: 0.5}
+  - id: "giggnh"
+    label: "GIGG (a_g = 1/n, b_g = 0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: true, flag_bg: false, bg: 0.5}
+  - id: "giggnn"
+    label: "GIGG (a_g = b_g = 1/n)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: true, flag_bg: true}
+
+  # --- GIGGs calibrated to the R2-0.1 / R2-0.5 / R2-1.0 priors ---------------
+  # (a_g, b_g) chosen so that the R2 implied by the GIGG hierarchy is as close as
+  # possible, in 1D Wasserstein distance, to the Beta(G * aG, 0.5) prior that the
+  # matching R2-* model puts on R2 directly. Produced by
+  # scripts/sim_group/calibrate_gigg_r2.R; each pairs with its GRR2 counterpart
+  # in the `comparators` contrast set below. Matched this way, R2-* - GIGG-*
+  # compares two priors that agree on the implied R2 and differ only in how the
+  # variance is decomposed across groups and coefficients.
+  #
+  # The shapes hold only for the design they were calibrated at -- both the
+  # target (a1 = G * aG) and the GIGG's implied R2 move with the number of
+  # groups -- so each model lists one pair per G and `resolve_extra_params()`
+  # picks by the condition's Gs: G = 10 for the p = 100 block (ids 1-10), G = 50
+  # for the p = 500 block (ids 11-20). Adding a condition with a new Gs means
+  # calibrating it first (`--G=<Gs>`), otherwise the run stops with an error
+  # naming the missing design.
+  #
+  # Two caveats on the numbers themselves:
+  #  * At G = 10, a_g = 0.5 for the two larger targets is the calibration's
+  #    upper bound binding (a_g <= 0.5 keeps the pole at zero), not an interior
+  #    optimum, and b_g = 10 for GIGG-0.1 is likewise its upper bound. Those
+  #    fits are over-dispersed relative to the target in the lower tail.
+  #  * At G = 50 nothing is on a bound, but the R2-0.5 and R2-1.0 targets are
+  #    themselves near-degenerate (Beta(50, 0.5) has mean 0.99), and the fitted
+  #    GIGGs match them by being more concentrated at 1 still. Their small W1
+  #    reflects both priors sitting on the boundary, not agreement in shape.
+  - id: "gigg01"
+    label: "GIGG-0.1 (calibrated to R2-0.1)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.363, bg: 10}
+        50: {ag: 0.488, bg: 3.826}
+  - id: "gigg05"
+    label: "GIGG-0.5 (calibrated to R2-0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.5, bg: 1.394}
+        50: {ag: 0.051, bg: 0.393}
+  - id: "gigg10"
+    label: "GIGG-1.0 (calibrated to R2-1.0)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    derived:
+      by_G:
+        10: {ag: 0.5, bg: 0.714}
+        50: {ag: 0.029, bg: 0.201}
+
+  # Beta primes matched to giggnh and giggnn. `derived:` resolves the 1/n shapes
+  # per condition, the way GIGG's flag_ag/flag_bg do inside the engine; without
+  # it these could not be written down, since n varies by condition.
+  - id: "betaprime_nn"
+    label: "Beta prime (a = b = 1/n)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    derived: {a_from_n: true, b_from_n: true}
+  - id: "betaprime_nh"
+    label: "Beta prime (a = 1/n, b = 0.5)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    derived: {a_from_n: true, b: 0.5}
+
+  # --- Not used by any figure -------------------------------------------------
+  # Available but plotted nowhere. Uncomment to fit them; to see them, add them
+  # to `contrasts:` or to a `contrast_sets:` entry.
+  # - id: "D2default"
+  #   label: "R2D2 default"
+  #   mcmc_name: "r2d2"
+  #   fit: "r2d2"
+  #   stan_model: "R2D2"
+  #   extra_params: {R2_mean: 0.5, R2_prec: 1, gen_R2_alpha_function: "R2_alpha_api", api: 0.5}
+  # - id: "D2def1g"
+  #   label: "Group-R2 default (1)"
+  #   mcmc_name: "r2d2_grouped"
+  #   fit: "r2d2_grouped"
+  #   stan_model: "R2D2_grouped"
+  #   extra_params: {R2_mean: 0.5, R2_prec: 1, gen_R2_alpha_function: "R2_alpha_api", api_coefs: 0.5, api_groups: 1}
+  # - id: "D2def2g"
+  #   label: "Group-R2 default (2)"
+  #   mcmc_name: "r2d2_grouped"
+  #   fit: "r2d2_grouped"
+  #   stan_model: "R2D2_grouped"
+  #   extra_params: {R2_mean: 0.5, R2_prec: 1, gen_R2_alpha_function: "R2_alpha_api", api_coefs: 1, api_groups: 0.5}
+  # - id: "BPhier"
+  #   label: "Beta prime (hierarchical)"
+  #   mcmc_name: "betaprime_hier"
+  #   fit: "betaprime_hier"
+  #   stan_model: "betaprime_hier"
+  #   extra_params: {b: 0.5}
+  # - id: "gigghier"
+  #   label: "GIGG (hierarchical)"
+  #   mcmc_name: "gigg_hier"
+  #   fit: "gigg_hier"
+  #   stan_model: "gigg_hier"
+  #   extra_params: {flag_ag: false, flag_bg: false, bg: 0.5}
+  # - id: "HS"
+  #   label: "Horseshoe"
+  #   mcmc_name: "horseshoe"
+  #   fit: "horseshoe"
+  #   stan_model: "horseshoe"
+  #   extra_params: {}
+  # - id: "RHS"
+  #   label: "Regularized horseshoe"
+  #   mcmc_name: "rhorseshoe"
+  #   fit: "rhorseshoe"
+  #   stan_model: "rhorseshoe"
+  #   extra_params: {}
+
+# ---------------------------------------------------------------------------
+# Contrasts (Section 3.1)
+#
+# Every figure in Section 3 plots Delta Q = Q(M_G) - Q(M): a grouped model minus
+# its nongrouped counterpart. Each entry below is one violin on the x-axis, in
+# the order given. R2-c and R2-d share the nongrouped baseline D2new, exactly as
+# in the paper.
+#
+# Delta ELPD > 0 and Delta RMSE < 0 favour the grouped model.
+# ---------------------------------------------------------------------------
+contrasts:
+  - {label: "R2-c", grouped: "D2new1g", nongrouped: "D2new"}
+  - {label: "R2-d", grouped: "D2new2g", nongrouped: "D2new"}
+  - {label: "R2-0.1", grouped: "D2new3g", nongrouped: "D2new3"}
+  - {label: "R2-0.5", grouped: "D2new4g", nongrouped: "D2new4"}
+  - {label: "R2-1.0", grouped: "D2new5g", nongrouped: "D2new5"}
+  - {label: "R2-u", grouped: "D2unifg", nongrouped: "D2unif"}
+
+# ---------------------------------------------------------------------------
+# Additional contrast sets (not in the paper)
+#
+# Each entry produces its own figure set under results/group_r2/plots/<name>/,
+# built like the Section 3 figures but from an arbitrary pair of models:
+# Delta Q = Q(plus) - Q(minus), one violin per contrast. The `contrasts:` list
+# above is untouched, and so are its figure names.
+#
+# Sampling for the beta-prime and GIGG models can be poor, so every quantity is
+# drawn on the asinh scale (linear near zero, log-like in the tails), no fit is
+# dropped, and each panel is annotated with its failed-fit and divergence counts.
+# See sim/R/plot_contrast_set.R.
+#
+# The six contrasts below sit side by side in every panel, in two blocks of
+# three. The first block puts each GIGG against the beta prime it is matched to
+# (_nh is a_g = 1/n, _nn is a_g = b_g = 1/n; every GIGG/BP pair shares those
+# shapes), which isolates the group stage. The second block puts each grouped
+# R2-* model against the GIGG calibrated to that same implied R2 prior, so the
+# aG setting is held fixed down each pair and only the variance decomposition
+# differs. The fixed shapes are in the model labels, which the ROC legend uses;
+# the calibrated GIGGs cannot carry theirs there, since they differ by block --
+# those are in the `by_G:` maps above.
+# ---------------------------------------------------------------------------
+contrast_sets:
+  comparators:
+    title: "Beta prime and GIGG comparators"
+    contrasts:
+      - {label: "GIGG - BP", plus: "gigg", minus: "BP"}
+      - {label: "GIGG_nn - BP_nn", plus: "giggnn", minus: "betaprime_nn"}
+      - {label: "GIGG_nh - BP_nh", plus: "giggnh", minus: "betaprime_nh"}
+      - {label: "R2-0.1 - GIGG-0.1", plus: "D2new3g", minus: "gigg01"}
+      - {label: "R2-0.5 - GIGG-0.5", plus: "D2new4g", minus: "gigg05"}
+      - {label: "R2-1.0 - GIGG-1.0", plus: "D2new5g", minus: "gigg10"}

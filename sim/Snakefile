@@ -1,0 +1,305 @@
+# Group-R2 simulation pipeline.
+#
+# Invoke from the REPOSITORY ROOT, not from sim/:
+#     snakemake -s sim/Snakefile --cores 4 all
+# The simulation engine hardcodes "stan/models", "stan/compiled" and
+# "results/group_r2" relative to the repository root. See sim/README.md.
+
+configfile: "sim/config.yaml"
+
+import math
+import os
+
+# Every rule runs its R script through the conda R in sim/env, which is
+# self-contained. A personal R_LIBS_USER (commonly exported from ~/.bashrc) puts
+# packages built against the module R toolchain ahead of that library, and they
+# fail to dyn.load -- e.g.
+#     Matrix.so: undefined symbol: libintl_dgettext
+# which kills the R script at its `library(Matrix)` line, before any of the
+# workflow's own code runs. The driver scripts unset these, but a bare
+# `snakemake -s sim/Snakefile ...` typed by hand does not, so do it here too:
+# every rule inherits this process's environment.
+os.environ.pop("R_LIBS_USER", None)
+os.environ.pop("R_LIBS", None)
+
+
+def by_id(items, item_id):
+    matches = [item for item in items if str(item["id"]) == str(item_id)]
+    if not matches:
+        raise ValueError(f"Unknown id: {item_id}")
+    return matches[0]
+
+
+# `script:` paths are resolved relative to THIS FILE's directory, unlike every
+# other path here, which is relative to the working directory (the repo root).
+SCRIPTS = "R/"
+
+COND_IDS = [str(item["id"]) for item in config["simulations"]]
+MODEL_IDS = [item["id"] for item in config["models"]]
+REPS = range(1, int(config["sim_reps"]) + 1)
+
+# Batching: a fit job handles one model and loops over the reps in one batch, so
+# the cluster sees fewer, longer jobs. batch_size = reps per job. Keeping the
+# output per-model means adding a model later only creates new files and never
+# invalidates already-estimated models.
+BATCH_SIZE = max(1, int(config.get("batch_size", 1)))
+NUM_BATCHES = math.ceil(len(REPS) / BATCH_SIZE)
+BATCHES = range(1, NUM_BATCHES + 1)
+
+
+def reps_in_batch(batch):
+    b = int(batch)
+    start = (b - 1) * BATCH_SIZE + 1
+    end = min(b * BATCH_SIZE, len(REPS))
+    return list(range(start, end + 1))
+
+
+def batch_of_rep(rep):
+    return (int(rep) - 1) // BATCH_SIZE + 1
+
+
+wildcard_constraints:
+    cond_id=r"\d+",
+    rep=r"\d+",
+    batch=r"\d+",
+    # "{n}_p_{p}", the (n, p) stamp the legacy layout is indexed by
+    dims=r"\d+_p_\d+",
+    # a `contrast_sets:` key; it names a directory, so it cannot contain "/"
+    contrast_set=r"[^/]+",
+
+
+# Compile stamps are keyed on the Stan file, NOT on model_id: several model ids
+# share one .stan file (three use R2D2.stan, five use R2D2_grouped.stan) and a
+# per-model rule would race on the same executable in stan/compiled/.
+STAN_NAMES = sorted({item["stan_model"] for item in config["models"]})
+
+
+def stan_model_of(model_id):
+    return by_id(config["models"], model_id)["stan_model"]
+
+
+# The legacy tree is indexed by (n, p), which the simulation conditions carry.
+def dims_of(cond_id):
+    spec = by_id(config["simulations"], cond_id)
+    return "{n}_p_{p}".format(n=spec["n"], p=spec["p"])
+
+
+LEGACY_DIMS = sorted({dims_of(c) for c in COND_IDS})
+
+
+def legacy_file(cond_id, rep):
+    """results/group_r2/n_{n}_p_{p}/arrayid_{rep}_jobid_0_sim_{n}_p_{p}/<same>_{cond_id}.RDS
+
+    The rep number takes the place of the SLURM array id and the job id is fixed
+    to 0. scripts/sim_group/plot_utils.R parses both back out of the file name
+    with regexes that cap them at 100, so sim_reps <= 100 and the number of
+    conditions must be <= 100.
+    """
+    dims = dims_of(cond_id)
+    exp_name = f"arrayid_{rep}_jobid_0_sim_{dims}"
+    return (
+        config["paths"]["legacy"] + f"n_{dims}/{exp_name}/{exp_name}_{cond_id}.RDS"
+    )
+
+
+COMPILE_STAMPS = expand(
+    config["paths"]["compiled"] + "{stan_name}/compile.rds",
+    stan_name=STAN_NAMES,
+)
+
+# One file per condition, holding that condition's datasets for every rep, named
+# by rep -- the same shape the per-model result files use.
+DATASETS = expand(
+    config["paths"]["datasets"] + "cond_{cond_id}.rds",
+    cond_id=COND_IDS,
+)
+
+# One result file per (condition, model, batch), stored under a per-model
+# folder; each holds that model's per-rep summaries for the batch, named by rep.
+BATCH_RESULTS = expand(
+    config["paths"]["results"] + "cond_{cond_id}/{model_id}/batch_{batch}.rds",
+    cond_id=COND_IDS,
+    model_id=MODEL_IDS,
+    batch=BATCHES,
+)
+
+# Backwards-compatible layout consumed by scripts/sim_group/plots_results_sims.R:
+# one .RDS per (condition, rep), repackaged from the batch results above into the
+# old SLURM-style arrayid/jobid file names.
+LEGACY_RESULTS = [legacy_file(c, r) for c in COND_IDS for r in REPS]
+
+# Metadata files the legacy plotting scripts expect next to those results: the
+# condition grid, the model/MCMC name lists and the simulation setup, one set per
+# (n, p) block.
+SIDECARS = (
+    expand(config["paths"]["legacy"] + "n_{d}/n_{d}_sim_conds.txt", d=LEGACY_DIMS)
+    + expand(config["paths"]["legacy"] + "n_{d}/n_{d}_mcmc_lists.rds", d=LEGACY_DIMS)
+    + expand(config["paths"]["legacy"] + "n_{d}/n_{d}_sim_setup.rds", d=LEGACY_DIMS)
+)
+
+# One figure set per (n, p) block, reproducing Section 3 of the paper. The paper
+# splits its figures the same way: p = 100 in the main text, p = 500 alongside.
+FIGURE_KINDS = ["delta_elpd", "delta_rmse_all", "delta_rmse_zero",
+                "delta_rmse_nonzero", "roc"]
+
+FIGURES = expand(
+    config["paths"]["figures"] + "{kind}-n_{d}.pdf",
+    kind=FIGURE_KINDS,
+    d=LEGACY_DIMS,
+)
+
+# Extra figure sets from `contrast_sets:`, each in its own subdirectory so the
+# Section 3 figure names above stay untouched. Same five kinds per (n, p) block.
+CONTRAST_SETS = list(config.get("contrast_sets", {}))
+
+EXTRA_FIGURES = expand(
+    config["paths"]["figures"] + "{contrast_set}/{kind}-n_{d}.pdf",
+    contrast_set=CONTRAST_SETS,
+    kind=FIGURE_KINDS,
+    d=LEGACY_DIMS,
+)
+
+
+rule all:
+    input:
+        config["paths"]["summaries"] + "performance.csv",
+        config["paths"]["summaries"] + "simulation_results.rds",
+        FIGURES,
+        EXTRA_FIGURES,
+
+
+rule compile_all:
+    input:
+        COMPILE_STAMPS,
+
+
+rule generate_data_all:
+    input:
+        DATASETS,
+
+
+rule fit_all:
+    input:
+        BATCH_RESULTS,
+
+
+rule legacy_all:
+    input:
+        LEGACY_RESULTS,
+        SIDECARS,
+
+
+rule compile_model:
+    input:
+        stan_file=config["paths"]["stan"] + "{stan_name}.stan",
+    output:
+        stamp=config["paths"]["compiled"] + "{stan_name}/compile.rds",
+    group:
+        "compile_model"
+    script:
+        SCRIPTS + "compile_model.R"
+
+
+# ONE job for the whole study, writing ONE file per condition: the script loops
+# over every (condition, rep) rather than Snakemake submitting a job per dataset.
+# make_dgp() is cheap next to job-submission overhead, so a job per dataset is
+# not worth it. The flip side of both choices: a missing or outdated dataset
+# re-runs the whole loop, and a fit job loads its condition's full file (all
+# reps) to reach the reps of its own batch -- see "Batching" in sim/README.md.
+rule generate_data:
+    output:
+        datasets=DATASETS,
+    script:
+        SCRIPTS + "generate_data.R"
+
+
+rule fit_model:
+    input:
+        datasets=config["paths"]["datasets"] + "cond_{cond_id}.rds",
+        compile_stamp=lambda wildcards: config["paths"]["compiled"]
+        + stan_model_of(wildcards.model_id)
+        + "/compile.rds",
+        stan_file=lambda wildcards: config["paths"]["stan"]
+        + stan_model_of(wildcards.model_id)
+        + ".stan",
+    output:
+        result=config["paths"]["results"] + "cond_{cond_id}/{model_id}/batch_{batch}.rds",
+    params:
+        mcmc=config["mcmc"],
+        reps=lambda wildcards: reps_in_batch(wildcards.batch),
+    threads: config["resources"]["fit_threads"]
+    group:
+        "fit_model"
+    script:
+        SCRIPTS + "fit_model.R"
+
+
+rule collect_legacy:
+    input:
+        results=lambda wildcards: [
+            config["paths"]["results"]
+            + f"cond_{wildcards.cond_id}/{model_id}/batch_{batch_of_rep(wildcards.rep)}.rds"
+            for model_id in MODEL_IDS
+        ],
+    output:
+        legacy=config["paths"]["legacy"]
+        + "n_{dims}/arrayid_{rep}_jobid_0_sim_{dims}/arrayid_{rep}_jobid_0_sim_{dims}_{cond_id}.RDS",
+    group:
+        "collect_legacy"
+    script:
+        SCRIPTS + "collect_legacy.R"
+
+
+rule write_sidecars:
+    output:
+        conds=config["paths"]["legacy"] + "n_{dims}/n_{dims}_sim_conds.txt",
+        mcmc=config["paths"]["legacy"] + "n_{dims}/n_{dims}_mcmc_lists.rds",
+        setup=config["paths"]["legacy"] + "n_{dims}/n_{dims}_sim_setup.rds",
+    script:
+        SCRIPTS + "write_sidecars.R"
+
+
+rule process_results:
+    input:
+        results=BATCH_RESULTS,
+    output:
+        csv=config["paths"]["summaries"] + "performance.csv",
+        rds=config["paths"]["summaries"] + "simulation_results.rds",
+    script:
+        SCRIPTS + "process_results.R"
+
+
+rule plot_results:
+    input:
+        results=config["paths"]["summaries"] + "simulation_results.rds",
+    output:
+        elpd=config["paths"]["figures"] + "delta_elpd-n_{dims}.pdf",
+        rmse_all=config["paths"]["figures"] + "delta_rmse_all-n_{dims}.pdf",
+        rmse_zero=config["paths"]["figures"] + "delta_rmse_zero-n_{dims}.pdf",
+        rmse_nonzero=config["paths"]["figures"] + "delta_rmse_nonzero-n_{dims}.pdf",
+        roc=config["paths"]["figures"] + "roc-n_{dims}.pdf",
+    script:
+        SCRIPTS + "plot_results.R"
+
+
+# One extra figure set per `contrast_sets:` entry, from the same summaries file.
+# Kept apart from plot_results so the Section 3 figures keep their exact styling:
+# these are drawn entirely on the asinh scale, since the models they compare can
+# sample badly enough to flatten a linear panel.
+rule plot_contrast_set:
+    input:
+        results=config["paths"]["summaries"] + "simulation_results.rds",
+    output:
+        elpd=config["paths"]["figures"] + "{contrast_set}/delta_elpd-n_{dims}.pdf",
+        rmse_all=config["paths"]["figures"] + "{contrast_set}/delta_rmse_all-n_{dims}.pdf",
+        rmse_zero=config["paths"]["figures"] + "{contrast_set}/delta_rmse_zero-n_{dims}.pdf",
+        rmse_nonzero=config["paths"]["figures"] + "{contrast_set}/delta_rmse_nonzero-n_{dims}.pdf",
+        roc=config["paths"]["figures"] + "{contrast_set}/roc-n_{dims}.pdf",
+    script:
+        SCRIPTS + "plot_contrast_set.R"
+
+
+rule plot_all:
+    input:
+        FIGURES,
+        EXTRA_FIGURES,

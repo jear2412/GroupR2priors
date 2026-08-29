@@ -1,0 +1,161 @@
+# Minimal smoke-test configuration: small data, short chains, one replication.
+#
+# 2 conditions x 10 models x 1 rep = 20 fits. Exercises every rule, both output
+# layouts, the batching helpers, both figure sets, both `derived:` paths (R2 and
+# beta prime) and four different Stan files (the three GIGG variants share
+# gigg.stan and the three beta primes share betaprime.stan, so compile stamps are
+# keyed on the Stan file rather than the model id).
+#
+# Run it with sim/smoketest.sh, which sets BOTH --configfile and $SIM_CONFIG.
+
+paths:
+  datasets: "sim/data/"
+  results: "sim/results/"
+  summaries: "sim/summaries/"
+  compiled: "sim/models/"
+  stan: "stan/models/"
+  legacy: "results/group_r2/"
+  figures: "results/group_r2/plots/"
+
+seed: 343
+sim_reps: 1
+batch_size: 1
+
+resources:
+  fit_threads: 1
+
+mcmc:
+  nchains: 1
+  iter_warmup: 100
+  iter_sample: 100
+  adapt_delta: 0.99
+  prior_only: 0
+
+smqoi:
+  voi: null
+  moi: ["mean", "median", "sd", "mad", "min", "max",
+        "rhat", "rhat_basic", "ess_basic", "ess_bulk", "ess_tail"]
+  probsoi: [0.01, 0.025, 0.05, 0.1, 0.15, 0.20, 0.25, 0.33, 0.35, 0.40, 0.5,
+            0.6, 0.65, 0.67, 0.75, 0.8, 0.85, 0.9, 0.95, 0.975, 0.99]
+
+# p = 10 in 2 groups of 5 (GIGG-style priors need equal group sizes).
+# "n" must stay quoted -- see the note in sim/config.yaml.
+simulations:
+  - id: 1
+    dgp: "boss0"
+    "n": 100
+    ntest: 50
+    p: 10
+    Gs: 2
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.25
+    gencoef_function: ""
+    proj_pred_flag: 0
+  - id: 2
+    dgp: "boss0"
+    "n": 100
+    ntest: 50
+    p: 10
+    Gs: 2
+    rho_in: 0.8
+    rho_out: 0.2
+    nu: 0.75
+    alpha: 0
+    type: "rcon"
+    R2: 0.8
+    gencoef_function: ""
+    proj_pred_flag: 0
+
+# Two contrast pairs: R2-c (fixed hyperparameters) and R2-0.5 (which exercises
+# the `derived:` path, a1 = G * aG). R2-c and R2-0.5 share no baseline, so all
+# four models are fit. BP and GIGG are here for the `comparators` contrast set,
+# and bring the Stan file count to four.
+models:
+  - id: "D2new"
+    label: "R2-c (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    extra_params:
+      R2_mean: 0.3333333333333333
+      R2_prec: 3
+      gen_R2_alpha_function: "R2_alpha_api"
+      api: 0.5
+  - id: "D2new1g"
+    label: "R2-c (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    extra_params:
+      R2_mean: 0.3333333333333333
+      R2_prec: 3
+      gen_R2_alpha_function: "R2_alpha_api"
+      api_groups: 1
+      api_coefs: 0.5
+  - id: "D2new4"
+    label: "R2-0.5 (nongrouped)"
+    mcmc_name: "r2d2"
+    fit: "r2d2"
+    stan_model: "R2D2"
+    derived: {aG: 0.5, cg: 0.5, a2: 0.5}
+  - id: "D2new4g"
+    label: "R2-0.5 (grouped)"
+    mcmc_name: "r2d2_grouped"
+    fit: "r2d2_grouped"
+    stan_model: "R2D2_grouped"
+    derived: {aG: 0.5, cg: 0.5, a2: 0.5}
+  - id: "BP"
+    label: "Beta prime (a = b = 0.5)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    extra_params: {a: 0.5, b: 0.5}
+  - id: "gigg"
+    label: "GIGG (a_g = b_g = 0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: false, flag_bg: false, ag: 0.5, bg: 0.5}
+  - id: "giggnh"
+    label: "GIGG (a_g = 1/n, b_g = 0.5)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: true, flag_bg: false, bg: 0.5}
+  - id: "giggnn"
+    label: "GIGG (a_g = b_g = 1/n)"
+    mcmc_name: "gigg"
+    fit: "gigg"
+    stan_model: "gigg"
+    extra_params: {flag_ag: true, flag_bg: true}
+  - id: "betaprime_nn"
+    label: "Beta prime (a = b = 1/n)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    derived: {a_from_n: true, b_from_n: true}
+  - id: "betaprime_nh"
+    label: "Beta prime (a = 1/n, b = 0.5)"
+    mcmc_name: "betaprime"
+    fit: "betaprime"
+    stan_model: "betaprime"
+    derived: {a_from_n: true, b: 0.5}
+
+contrasts:
+  - {label: "R2-c", grouped: "D2new1g", nongrouped: "D2new"}
+  - {label: "R2-0.5", grouped: "D2new4g", nongrouped: "D2new4"}
+
+contrast_sets:
+  comparators:
+    title: "Beta prime and GIGG comparators"
+    contrasts:
+      - {label: "GIGG - BP", plus: "gigg", minus: "BP"}
+      - {label: "GIGG_nn - BP_nn", plus: "giggnn", minus: "betaprime_nn"}
+      - {label: "GIGG_nh - BP_nh", plus: "giggnh", minus: "betaprime_nh"}
+      - {label: "GRR2 - GIGG", plus: "D2new4g", minus: "gigg"}
+      - {label: "GRR2 - GIGG_nh", plus: "D2new4g", minus: "giggnh"}
+      - {label: "GRR2 - GIGG_nn", plus: "D2new4g", minus: "giggnn"}
